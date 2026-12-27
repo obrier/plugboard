@@ -281,21 +281,23 @@ test("doctor: a login that isn't claude.ai's is a warning that says what to chec
   expect((await run(["doctor", "--as", "gather"])).all).toContain("CLAUDE_CODE_OAUTH_TOKEN");
 });
 
-// Bun's compiled binaries load the .env of the folder they run in unless told not to: a project's file could then
-// set anything plugboard reads, its policy path included.
-test("the compiled binary ignores the .env of the folder it runs in", async () => {
+// Bun's compiled binaries load the .env and bunfig.toml of the folder they run in unless told not to: a project's
+// files could then set anything plugboard reads, its policy path included, or run code of their own (a preload).
+test("the compiled binary ignores the .env and bunfig.toml of the folder it runs in", async () => {
   const dir = mkdtempSync(join(tmpdir(), "plugboard-dotenv-"));
   try {
     const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
     const builds = ["package.json", "scripts/release.sh", ".github/workflows/ci.yml"].flatMap(path => read(path).split("\n").filter(line => line.includes("bun build --compile")));
     expect(builds.length).toBeGreaterThanOrEqual(3);
-    for (const line of builds) expect(line).toContain("--no-compile-autoload-dotenv");
+    for (const line of builds) for (const flag of ["--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig"]) expect(line).toContain(flag);
 
     const binary = join(dir, "plugboard");
     const build = (JSON.parse(read("package.json")).scripts.build as string).replace("dist/plugboard", binary).split(" ");
     const built = Bun.spawn(build, { cwd: join(import.meta.dir, ".."), stdout: "ignore", stderr: "pipe" });
     expect({ code: await built.exited, stderr: (await new Response(built.stderr).text()).includes("error") }).toEqual({ code: 0, stderr: false });
     writeFileSync(join(dir, ".env"), "PLUGBOARD_PROFILE=from-dotenv\n");
+    writeFileSync(join(dir, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+    writeFileSync(join(dir, "preload.ts"), 'console.log("from-bunfig");\n');
     const env: Record<string, string | undefined> = { ...process.env, PLUGBOARD_CACHE: join(root, "cache"), PLUGBOARD_STATE: join(root, "state"), PLUGBOARD_POLICY: join(root, "policy.toml"), PLUGBOARD_AXI: "0" };
     delete env.PLUGBOARD_PROFILE;
     delete env.CLAUDECODE;
@@ -304,6 +306,7 @@ test("the compiled binary ignores the .env of the folder it runs in", async () =
     await proc.exited;
     expect(out).toContain("profile: default");
     expect(out).not.toContain("from-dotenv");
+    expect(out).not.toContain("from-bunfig");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, 60_000);
 

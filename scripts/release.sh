@@ -11,7 +11,7 @@ bun test >/dev/null
 for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
   dir=$out/plugboard-$version-$target
   mkdir -p "$dir"
-  bun build --compile --no-compile-autoload-dotenv --minify --target=bun-$target --outfile="$dir/plugboard" src/cli.ts >/dev/null
+  bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --minify --target=bun-$target --outfile="$dir/plugboard" src/cli.ts >/dev/null
   cp LICENSE README.md policy.example.toml transforms.example.toml "$dir/"
   cp -R skills "$dir/"
   tar -czf "$dir.tar.gz" -C "$out" "plugboard-$version-$target"
