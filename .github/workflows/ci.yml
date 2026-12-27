@@ -64,7 +64,7 @@ jobs:
         run: |
           export PATH="$HOME/.bun/bin:$PATH"
           cd ~/plugboard
-          bun build --compile --target=bun-linux-x64 --outfile=dist/plugboard src/cli.ts
+          bun build --compile --no-compile-autoload-dotenv --target=bun-linux-x64 --outfile=dist/plugboard src/cli.ts
           ./dist/plugboard --version
           ./dist/plugboard --help > /dev/null
           # a Windows Claude Code visible through interop must be named, never used
