@@ -18,6 +18,8 @@
 | `PLUGBOARD_TRANSPORT` | How calls reach their connectors, over `transport` in policy.toml (below) |
 | `PLUGBOARD_AXI` | `1` turns on the AXI output, which is already on inside Claude Code; `0` turns it off |
 
+The `plugboard` command doesn't load `.env` files: set these in your shell. `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are not passed on to Claude Code, because connectors need its claude.ai login.
+
 The transports:
 - **`auto`** (the default) calls the connector proxy direct and falls back to Claude Code. When `CLAUDE_CONFIG_DIR` is set, it sends every call through Claude Code instead, as `claude-code` does.
 - **`direct`** makes calls without ever starting Claude Code, and fails with exit 10 where `auto` would fall back. Only `refresh` starts it: run `plugboard refresh` once where it can. `doctor` then checks the cache and a direct read per connector instead of Claude Code.

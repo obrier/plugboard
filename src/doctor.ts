@@ -92,7 +92,11 @@ export async function doctor(argv: string[]) {
   if (lastGood && versions && !existsSync(join(versions, lastGood)))
     add("rollback", "warn", `last good version ${lastGood} is no longer on disk`);
   const auth = version ? authStatus(path) : undefined;
-  if (!direct) add("login", auth?.loggedIn ? "ok" : "fail", auth ? (auth.loggedIn ? `logged in (${auth.method ?? "?"})` : "not logged in") : "auth status unavailable", "Run `claude` and /login");
+  // Any other login (an API key, a token) may list no connectors: the protocol check below decides.
+  const otherLogin = auth?.loggedIn && auth.method !== undefined && auth.method !== "claude.ai";
+  if (!direct) add("login", otherLogin ? "warn" : auth?.loggedIn ? "ok" : "fail",
+    auth ? (auth.loggedIn ? `logged in (${auth.method ?? "?"})${otherLogin ? ", not with claude.ai, which connectors need" : ""}` : "not logged in") : "auth status unavailable",
+    otherLogin ? "Connectors need the claude.ai login: unset CLAUDE_CODE_OAUTH_TOKEN or remove apiKeyHelper from Claude Code's settings if you use one, then run `claude` and /login" : "Run `claude` and /login");
 
   // 9: policy (no spawn)
   let prof: Profile | undefined;

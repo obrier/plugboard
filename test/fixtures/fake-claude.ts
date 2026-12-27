@@ -7,8 +7,10 @@ import { createInterface } from "node:readline";
 
 const dir = process.env.FAKE_DIR!;
 if (process.argv[2] === "--version") { console.log("9.9.9 (Claude Code)"); process.exit(0); }
-if (process.argv[2] === "auth") { console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" })); process.exit(0); }
 const flag = (name: string) => existsSync(join(dir, name));
+// As Claude Code does, an API key or token in the environment wins over the claude.ai login, and then no connector is listed.
+const method = process.env.ANTHROPIC_API_KEY ? "api_key" : process.env.ANTHROPIC_AUTH_TOKEN ? "oauth_token" : "claude.ai";
+if (process.argv[2] === "auth") { console.log(JSON.stringify({ loggedIn: true, authMethod: flag("other-login") ? "api_key_helper" : method })); process.exit(0); }
 // As mcp_status reports a claude.ai connector: through Anthropic's proxy, by its ID.
 const proxy = (url: string, id: string) => ({ type: "claudeai-proxy", url, id });
 const reply = (id: string, payload: object, error?: string) => process.stdout.write(JSON.stringify({ type: "control_response",
@@ -26,7 +28,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { request_id: id, request } = message;
   switch (request.subtype) {
     case "initialize": reply(id, {}); break;
-    case "mcp_status": reply(id, { mcpServers: [
+    case "mcp_status": reply(id, { mcpServers: method !== "claude.ai" ? [] : [
       { name: "claude.ai Slack", status: "connected", config: proxy("https://mcp.slack.com/mcp", "mcpsrv_01slack"), tools: [
         { name: "slack_search_public", annotations: { readOnly: true } },
         { name: "slack_send_message" },

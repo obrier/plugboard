@@ -20,7 +20,8 @@ function record(value: unknown): value is Record<string, unknown> {
 
 // Per-session variables a parent Claude Code exports into its Bash tool (session ids, the host
 // messaging socket and token, the CLAUDECODE marker). The child is its own session and must not
-// inherit them. Auth-carrying variables are kept.
+// inherit them. A claude.ai login's variables are kept. An API key or token isn't: with one, Claude Code
+// uses it instead of the claude.ai login and lists no connectors.
 // The child never feeds a model, so Claude Code's MCP output cap only loses data: a text result over
 // it comes back as an "Output has been saved to" notice. A cap set by the parent is lifted.
 // Nor does it need Claude Code's nonessential traffic: flushing its telemetry on exit took ~600 ms of
@@ -28,10 +29,11 @@ function record(value: unknown): value is Record<string, unknown> {
 /** How often discovery asks the child for its connectors' status. A status request is local and cheap. */
 export const POLL_MS = 50;
 const KEEP = new Set(["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"]);
+const DROP = new Set(["CLAUDECODE", "CLAUDE_PID", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]);
 export function childEnv(source: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (KEEP.has(key) || !(key === "CLAUDECODE" || key === "CLAUDE_PID" || /^CLAUDE_(CODE|AGENT_SDK|EFFORT|PREVIEW)_?/.test(key))) env[key] = value;
+    if (KEEP.has(key) || !(DROP.has(key) || /^CLAUDE_(CODE|AGENT_SDK|EFFORT|PREVIEW)_?/.test(key))) env[key] = value;
   }
   env.MAX_MCP_OUTPUT_TOKENS = "1000000000";
   env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";

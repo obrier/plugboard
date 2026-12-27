@@ -261,6 +261,55 @@ test("doctor: gate exit codes, blind connectors, drift and audit warnings", asyn
   expect((await run(["doctor"])).code).toBe(10);
 });
 
+test("an API key or token in the environment never reaches Claude Code: with one, it lists no connectors", async () => {
+  writeFileSync(join(fake, "gmail-connected"), "");
+  for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) {
+    const r = await run(["doctor", "--as", "gather", "--out", "json"], { env: { [name]: "dummy" } });
+    const login = JSON.parse(r.stdout).checks.find((c: { check: string }) => c.check === "login");
+    expect({ name, code: r.code, status: login.status, detail: login.detail }).toEqual({ name, code: 0, status: "ok", detail: "logged in (claude.ai)" });
+  }
+});
+
+test("doctor: a login that isn't claude.ai's is a warning that says what to check, not ok", async () => {
+  writeFileSync(join(fake, "other-login"), "");
+  writeFileSync(join(fake, "gmail-connected"), "");
+  const r = await run(["doctor", "--as", "gather", "--out", "json"]);
+  const login = JSON.parse(r.stdout).checks.find((c: { check: string }) => c.check === "login");
+  expect(r.code).toBe(0); // the protocol check decides whether connectors are reachable
+  expect(login.status).toBe("warn");
+  expect(login.detail).toContain("api_key_helper");
+  expect((await run(["doctor", "--as", "gather"])).all).toContain("CLAUDE_CODE_OAUTH_TOKEN");
+});
+
+// Bun's compiled binaries load the .env and bunfig.toml of the folder they run in unless told not to: a project's
+// files could then set anything plugboard reads, its policy path included, or run code of their own (a preload).
+test("the compiled binary ignores the .env and bunfig.toml of the folder it runs in", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "plugboard-dotenv-"));
+  try {
+    const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
+    const builds = ["package.json", "scripts/release.sh", ".github/workflows/ci.yml"].flatMap(path => read(path).split("\n").filter(line => line.includes("bun build --compile")));
+    expect(builds.length).toBeGreaterThanOrEqual(3);
+    for (const line of builds) for (const flag of ["--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig"]) expect(line).toContain(flag);
+
+    const binary = join(dir, "plugboard");
+    const build = (JSON.parse(read("package.json")).scripts.build as string).replace("dist/plugboard", binary).split(" ");
+    const built = Bun.spawn(build, { cwd: join(import.meta.dir, ".."), stdout: "ignore", stderr: "pipe" });
+    expect({ code: await built.exited, stderr: (await new Response(built.stderr).text()).includes("error") }).toEqual({ code: 0, stderr: false });
+    writeFileSync(join(dir, ".env"), "PLUGBOARD_PROFILE=from-dotenv\n");
+    writeFileSync(join(dir, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+    writeFileSync(join(dir, "preload.ts"), 'console.log("from-bunfig");\n');
+    const env: Record<string, string | undefined> = { ...process.env, PLUGBOARD_CACHE: join(root, "cache"), PLUGBOARD_STATE: join(root, "state"), PLUGBOARD_POLICY: join(root, "policy.toml"), PLUGBOARD_AXI: "0" };
+    delete env.PLUGBOARD_PROFILE;
+    delete env.CLAUDECODE;
+    const proc = Bun.spawn([binary], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
+    const out = await new Response(proc.stdout).text() + await new Response(proc.stderr).text();
+    await proc.exited;
+    expect(out).toContain("profile: default");
+    expect(out).not.toContain("from-dotenv");
+    expect(out).not.toContain("from-bunfig");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, 60_000);
+
 test("doctor probes a required connector with one of its own argument-free read tools", async () => {
   const result = JSON.parse((await run(["doctor", "--as", "gather", "--out", "json"])).stdout);
   expect(result.checks.find((c: { check: string }) => c.check === "read:slack")?.status).toBe("ok");
